@@ -39,6 +39,7 @@ export const sound = {
     document.addEventListener('visibilitychange', () => document.hidden ? ac.suspend() : ac.resume());
   },
   set(v) { on = v; if (!ac) return this.init(v); ac.resume(); out.gain.setTargetAtTime(v ? 1 : 0, now(), .15); },
+  fx(fn) { if (ac && on) fn({ tone, burst, ac, out }); },
   tap() { tone(420, 260, .03, .07, 0, 'triangle'); },
   leaf() { for (let i = 0; i < 7; i++) burst('highpass', 3500, .5, .03, .005, .06, i * .07 + Math.random() * .03); },
   pour(sec = 1.8) { burst('bandpass', 700, 2.2, .09, .2, sec, 0, 1500); burst('bandpass', 2300, 1.5, .025, .2, sec); },

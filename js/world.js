@@ -254,20 +254,20 @@ export async function createWorld({ canvas, onProgress = () => {}, onNear = () =
     time += dt; const mv = move(dt); animate(dt); const cm = follow(dt, dt === 0); place(dt); if (mark.visible) { mark.userData.t += dt; const q = still ? 1 : 1 + Math.sin(mark.userData.t * 5) * .1; mark.scale.set(q, 1, q); mark.material.opacity = Math.min(.95, mark.userData.t * 6); }
     if (frame++ % 6 === 0) checkNear(); cam.updateMatrixWorld(); hints(); return mv || cm || fx.t < 1 || Math.abs(inset - insetT) > .5;
   }
-  function draw() { if (lost || dead) return; R.info.reset(); R.render(scene, cam); info = { calls: R.info.render.calls, triangles: R.info.render.triangles }; }
+  function draw() { if (lost || dead) return; R.info.reset(); if (mini) R.render(mini.scene, mini.cam); else R.render(scene, cam); info = { calls: R.info.render.calls, triangles: R.info.render.triangles }; }
   const wake = () => { busyT = .5; };
   const live = () => started && !paused && !lost && !dead && !doc.hidden;
   function tick(now) {
-    raf = 0; if (dead || lost || doc.hidden || !(live() || item)) return; raf = requestAnimationFrame(tick);
-    const gapT = now - rendered, idle = busyT <= 0 && !drag.size; if (idle && gapT < 31) return;                      // 沒動作時約 30fps
+    raf = 0; if (dead || lost || doc.hidden || !(live() || item || mini)) return; raf = requestAnimationFrame(tick);
+    const gapT = now - rendered, idle = busyT <= 0 && !drag.size && !mini; if (idle && gapT < 31) return;                      // 沒動作時約 30fps
     const dt = Math.min(.05, gapT / 1000); rendered = now; if (gapT > 1 && gapT < 400) fps = fps ? fps * .93 + 1000 / gapT * .07 : 1000 / gapT;
-    let world = false; if (live()) { if (step(dt)) busyT = .5; else busyT -= dt; world = true; }
+    let world = false; if (mini) { mini.fn?.(dt); world = true; } else if (live()) { if (step(dt)) busyT = .5; else busyT -= dt; world = true; }
     if (item) { if (item.step(dt)) world = true; if (item?.moving) busyT = Math.max(busyT, .1); }
     if (world) draw();
     if (!idle && gapT < 200 && live()) { slow += gapT; if (++slowN >= 45) { if (slow / slowN > 23 && pr > .9) { pr = Math.max(.9, pr * .84); size(); } slow = slowN = 0; } } else slow = slowN = 0;
   }
-  const run = () => { if (!raf && !dead && (live() || item) && !doc.hidden) { rendered = performance.now(); slow = slowN = 0; raf = requestAnimationFrame(tick); } };
-  function size() { W = Math.max(1, host.clientWidth); H = Math.max(1, host.clientHeight); R.setPixelRatio(pr); R.setSize(W, H, false); lens(); }
+  const run = () => { if (!raf && !dead && (live() || item || mini) && !doc.hidden) { rendered = performance.now(); slow = slowN = 0; raf = requestAnimationFrame(tick); } };
+  function size() { W = Math.max(1, host.clientWidth); H = Math.max(1, host.clientHeight); R.setPixelRatio(pr); R.setSize(W, H, false); lens(); mini?.fit(); }
   function resize() { if (dead) return; const w = W, h = H; if (host.clientWidth === w && host.clientHeight === h && rendered) return; size(); step(0); draw(); wake(); run(); }
   const ro = new ResizeObserver(resize); ro.observe(host);
   on(doc, 'visibilitychange', () => { keys.clear(); if (doc.hidden) { cancelAnimationFrame(raf); raf = 0; } else run(); });
@@ -301,11 +301,31 @@ export async function createWorld({ canvas, onProgress = () => {}, onNear = () =
     }); me2.ready.catch(e => { console.warn(e.message); me2.close(); }); run(); return me2.ready.then(() => me2);   // 失敗會 reject，介面可改放平面圖
   }
 
+  /* ---------- 小遊戲的場景：共用同一個 renderer。街景停住不畫，close() 之後回到街上 ---------- */
+  let mini = null; const packs = new Map();
+  /** 載入 assets/<name>.glb 並換好材質，只下載一次 */
+  function loadPack(name, onP) { if (!packs.has(name)) packs.set(name, loader.loadAsync(BASE + name + '.glb', e => onP?.(e.total ? e.loaded / e.total : 0)).then(g => { convert(g.scene, false); return g.scene; }).catch(e => { packs.delete(name); throw e; })); return packs.get(name); }
+  /** 拍下現在的 3D 畫面，回傳 960x720 的 canvas */
+  function snap() { draw(); const c = doc.createElement('canvas'), x = c.getContext('2d'), cw = canvas.width, ch = canvas.height; c.width = 960; c.height = 720; const k = Math.max(960 / cw, 720 / ch), sw = 960 / k, sh = 720 / k; x.drawImage(canvas, (cw - sw) / 2, (ch - sh) / 2, sw, sh, 0, 0, 960, 720); return c; }
+  /** 拿一份人物的複本（站好、關節歸零），原點在腳底 */
+  function person(n) { const g = who[n].g.clone(true); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.visible = true; g.traverse(o => { if (/_(head|body|arm_[LR]|leg_[LR]|tail)$/.test(o.name)) o.rotation.set(0, 0, 0); }); return g; }
+  function openScene({ fov = 50, bg = '#cfe3e6' } = {}) {
+    if (dead || lost) throw Error('3D 停住了'); mini?.close(); const ms = new T.Scene(), mc = new T.PerspectiveCamera(fov, 1, .1, 420); lights(ms); R.setClearColor(bg, 1); layer.style.display = 'none';
+    const m = mini = {
+      T, scene: ms, cam: mc, load: loadPack, blobTex, fn: null, get w() { return W; }, get h() { return H; }, get portrait() { return portrait(); }, get still() { return still; },
+      /** 畫面下方被介面蓋住幾 px，鏡頭中心會上移 */ inset: 0,
+      fit() { mc.aspect = W / H; mc.fov = portrait() ? Math.min(75, fov * 1.25) : fov; if (m.inset) mc.setViewOffset(W, H, 0, m.inset / 2, W, H); else mc.clearViewOffset(); mc.updateProjectionMatrix(); },
+      setInset(px) { m.inset = px; m.fit(); }, onFrame(f) { m.fn = f; },
+      snap: () => snap(),
+      close() { if (mini !== m) return; mini = null; R.setClearColor('#cfe3e6', 1); layer.style.display = ''; lens(); wake(); if (!dead && !lost) { step(0); draw(); } run(); },
+    }; m.fit(); run(); return m;
+  }
+
   /* ---------- 完成 ---------- */
   size(); onProgress(.94); try { await R.compileAsync(scene, cam); } catch {} step(0); draw(); onProgress(1);
   const api = {
     start() { started = true; run(); }, pause() { paused = true; keys.clear(); drag.clear(); hints(); draw(); }, resume() { paused = false; wake(); run(); },
-    goTo, focus, unfocus, talk(id, b) { const c = who[id]; if (c) { c.talking = !!b; wake(); } }, showItem,
+    goTo, focus, unfocus, talk(id, b) { const c = who[id]; if (c) { c.talking = !!b; wake(); } }, showItem, openScene, loadPack, person, snap,
     setInsets({ bottom = 0 } = {}) { insetT = clamp(bottom, 0, H * .7); wake(); if (paused) { inset = insetT; lens(); step(0); draw(); } }, setReduceMotion(b) { still = !!b; }, resize,
     stats: () => ({ fps: Math.round(fps), calls: info.calls, tris: info.triangles, geometries: R.info.memory.geometries, textures: R.info.memory.textures, pixelRatio: +pr.toFixed(2) }),
     dispose() { if (dead) return; item?.close(); endTrip(false); fx.done?.(false); dead = true; cancelAnimationFrame(raf); ro.disconnect(); offs.forEach(f => f()); layer.remove(); css.remove(); if (!everLost) for (const s of [scene, iscene]) s?.traverse(o => { o.geometry?.dispose(); const m = o.material; if (m) { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } }); if (!everLost) sun.shadow.map?.dispose(); R.dispose(); },
