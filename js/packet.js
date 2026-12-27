@@ -26,8 +26,8 @@ export async function drawCard(s) {
   return c;
 }
 
-export async function saveCard(blob) {
-  const file = new File([blob], '還沒到坪林_我的紙包.png', { type: 'image/png' });
+export async function saveCard(blob, name = '還沒到坪林_我的紙包.png') {
+  const file = new File([blob], name, { type: 'image/png' });
   if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const a = h('a', { href: URL.createObjectURL(blob), download: file.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); toast('圖片存好了。');
 }

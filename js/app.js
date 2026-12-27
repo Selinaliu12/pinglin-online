@@ -4,12 +4,14 @@ import { sound } from './sound.js';
 import { brew } from './tea.js';
 import { cardPage, wrapPage } from './packet.js';
 import * as C from '../data/content.js';
+import { PLAY, PLAYORDER, FUN } from '../data/fun.js';
+import { runPlay, resultPage, funPage, thumb, played as stamps } from './fun.js';
 
 // ---------- 進度：只存在這台裝置，只動自己的 key
 const PRE = 'pinglin-online-', KEY = PRE + 'save', Q = new URLSearchParams(location.search);
-const fresh = () => ({ v: 1, paper: false, tea: null, snack: null, sealed: null, met: {}, seen: {}, sound: true, calm: false, flat: false, trip: 'half' });
+const fresh = () => ({ v: 1, paper: false, tea: null, snack: null, sealed: null, met: {}, seen: {}, sound: true, calm: false, flat: false, trip: 'half', fun: {}, wet: false, dogOn: false });
 let s = fresh();
-try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.v === 1) { s = { ...s, ...o }; if (s.snack && !C.GOODS[s.snack]) s.snack = null; } } catch {}
+try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.v === 1) { s = { ...s, ...o }; if (s.snack && !C.GOODS[s.snack]) s.snack = null; if (!s.fun) s.fun = {}; } } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} hud(); };
 const played = () => s.paper || Object.keys(s.met).length > 0;
 const mm = matchMedia('(prefers-reduced-motion:reduce)'), calm = () => s.calm || mm.matches;
@@ -19,7 +21,7 @@ let w = null, prog = 0, loading = null, near = null, entered = false, busy = nul
 const mock = Q.has('mock'); let isFlat = false;
 function setProg(p) { prog = Math.max(prog, p); roadTo(prog); }
 async function load() {
-  const o = { canvas: $('#canvas'), onProgress: setProg, onNear: (id) => { near = id; nearBtn(); }, onTap: (id) => go(id), onLost: () => toast('3D 畫面停住了，重新整理頁面就能接著玩。'), reduceMotion: calm() };
+  const o = { canvas: $('#canvas'), onProgress: setProg, onNear: (id) => { near = id; nearBtn(); }, onTap: (id) => go(id), onLost: () => toast('3D 畫面停了一下。等幾秒沒有回來，再重新整理。'), reduceMotion: calm() };
   if (!mock && !s.flat) {
     try { const m = await import('./world.js'); w = await m.createWorld(o); return; } catch (e) { console.warn('3D 開不起來，改用手繪版：', e?.message || e); prog = 0; }
   }
@@ -47,7 +49,7 @@ async function enter() {
   const slow = setTimeout(() => { road.p.textContent = C.HOME.slow; }, 20000);
   try { await loading; } catch { clearTimeout(slow); home.slot.replaceChildren(h('p', { class: 'ln' }, '檔案沒有載完。檢查網路後，再按一次。'), h('button', { class: 'btn', type: 'button', onclick: () => location.reload() }, '重新載入')); return; }
   clearTimeout(slow); setProg(1); await new Promise((r) => setTimeout(r, calm() ? 0 : 450));
-  entered = true; $('#world').inert = false; w.start(); $('#home').classList.add('out'); setTimeout(() => $('#home').remove(), calm() ? 0 : 750);
+  entered = true; $('#world').inert = false; w.start(); if (s.dogOn) w.follow?.(true); $('#home').classList.add('out'); setTimeout(() => $('#home').remove(), calm() ? 0 : 750);
   $('#hud').hidden = false; hud(); if (isFlat && !mock && !s.flat) toast(C.HOME.flat);
   setTimeout(hint, 700);
 }
@@ -56,14 +58,15 @@ async function enter() {
 function hud() {
   if (!entered) return; const n = (s.tea ? 1 : 0) + (s.snack ? 1 : 0), b = $('#b-pack');
   $('img', b).src = `fallback/wrap/${s.sealed ? 'w3' : s.tea ? 'w0' : 'we'}.webp`; $('#pk-n').textContent = s.sealed ? '好了' : n + '/2';
+  $('#b-fun').replaceChildren(FUN.chip, h('i', {}, `${stamps(s)}/${PLAYORDER.length}`));
   b.setAttribute('aria-label', s.sealed ? '你的紙包，已經包好' : `你的紙包，放了 ${n} 樣，共 2 樣`);
 }
 const popPack = () => { const b = $('#b-pack'); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); };
 function nearBtn() { const b = $('#near'), on = !!near && !busy && !talkBox.open; b.hidden = !on; if (on) b.textContent = C.NEAR[near] || '看看'; $('#hint').classList.toggle('low', !on); }
 $('#near').onclick = () => near && open(near);
 function hint() {
-  const e = $('#hint'); if (s.met.xiuzhi || talkBox.open || busy) return;
-  e.replaceChildren(h('div', {}, isFlat ? C.HINT.flat : C.HINT.walk), h('button', { type: 'button', onclick: () => go('xiuzhi') }, C.HINT.invitego)); e.hidden = false; nearBtn();
+  const e = $('#hint'); if (s.met.xiuzhi || stamps(s) || talkBox.open || busy) return;
+  e.replaceChildren(h('div', {}, isFlat ? C.HINT.flat : C.HINT.walk), h('button', { type: 'button', onclick: () => go(isFlat ? 'xiuzhi' : 'dog') }, isFlat ? '去找秀枝' : C.HINT.invitego)); e.hidden = false; nearBtn();
   if (!isFlat) e.firstChild.append(h('br'), C.HINT.invite);
 }
 
@@ -88,14 +91,15 @@ async function talk(id) {
 }
 let mouth;
 function say(t, key) {
-  const n = t.n[key]; if (n.on === 'paper' && !s.paper) { s.paper = true; save(); sound.paper(); popPack(); toast('拿到兩張包茶的紙。'); }
+  const n = t.n[key]; if (n.on === 'dry') { s.wet = false; save(); } if (n.on === 'dogtalk') { s.met.dogtalk = 1; save(); } if (n.on === 'paper' && !s.paper) { s.paper = true; save(); sound.paper(); popPack(); toast('拿到兩張包茶的紙。'); }
   const H = talkBox.show({ who: t.who, say: n.say, aside: t.aside, opts: n.c.map((o) => ({ t: o.t, on: () => { sound.tap(); o.act ? act(o.act) : say(t, typeof o.to === 'function' ? o.to(s) : o.to); } })) });
   w.setInsets({ bottom: H }); nearBtn(); if (!t.aside) { w.talk(cur, true); clearTimeout(mouth); const id = cur; mouth = setTimeout(() => w.talk(id, false), Math.min(4200, n.say.length * 85)); }
 }
 async function endTalk(quiet) { const id = cur; cur = null; talkBox.hide(); clearTimeout(mouth); if (id) w.talk(id, false); w.setInsets({ bottom: 0 }); const p = w.unfocus(); nearBtn(); if (!quiet) $('#b-where').focus({ preventScroll: true, focusVisible: false }); return p; }
 function act(a) {
   if (a === 'zine') { window.open(C.ZINE, '_blank', 'noopener'); return endTalk(); }
-  endTalk(); if (a.startsWith('go:')) return go(a.slice(3));
+  if (a === 'dogoff') { s.dogOn = false; save(); w.follow?.(false); return endTalk(); }
+  endTalk(); if (a.startsWith('go:')) return go(a.slice(3)); if (a.startsWith('play:')) return play(a.slice(5));
   ({ end() {}, tea, food, wrap, trip: tripPage })[a]?.();
 }
 
@@ -108,6 +112,19 @@ function wrap() {
   page((end) => wrapPage({ onSealed: () => { const d = new Date(); s.sealed = [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-'); save(); }, onClose: (ok) => end(() => ok ? card() : talk('xiuzhi')) }));
 }
 const card = () => page((end) => { let to; return cardPage({ state: () => s, onTrip: () => { to ? to() : tripPage(); }, onClose: () => end() }); });
+
+// ---------- 小遊戲：直接帶過去，玩完蓋章
+let lastFun = null;
+async function play(id) {
+  if (busy) return; const P = PLAY[id]; $('#hint').hidden = true; if (talkBox.open) await endTalk(true);
+  const street = ['dog', 'cat', 'show'].includes(id); if (street && !isFlat) { const ok = await w.goTo(P.at); if (!ok || busy) return; }
+  busy = true; nearBtn(); if (!street) w.pause(); let r = null, bad = false;
+  try { r = await runPlay(id, { w, calm: calm() }); } catch (e) { bad = true; console.warn('遊戲開不起來：', e?.message || e); }
+  if (!street) w.resume(); busy = null; nearBtn(); if (bad) toast('這個活動沒有載好，檢查網路後再試一次。'); if (!r) return;
+  const old = s.fun[id]; s.fun[id] = { t: r.title, th: (r.photo && thumb(r.photo)) || old?.th || null }; if (id === 'dog') { s.dogOn = true; w.follow?.(true); } if (id === 'sup' && r.wet) s.wet = true; save(); lastFun = id;
+  page((end) => resultPage(id, r, { again: () => end(() => play(id)), next: () => end(fun), trip: () => end(tripPage), onClose: () => end(() => { if (id === 'dog' && !old && !isFlat) toast('狗站起來了，牠決定跟你走。'); }) }));
+}
+function fun() { page((end) => funPage(s, (id) => end(() => id && play(id)))); }
 
 // ---------- 點心與特產
 const srcs = (g) => h('p', { class: 'src' }, '資料：', g.src.flatMap(([t, u], i) => [i ? '、' : null, link(t, u)]));
@@ -179,10 +196,11 @@ function about() {
 }
 
 $('#b-where').onclick = () => { if (!busy) { if (talkBox.open) endTalk(true); sound.tap(); where(); } };
+$('#b-fun').onclick = () => { if (!busy) { if (talkBox.open) endTalk(true); sound.tap(); fun(); } };
 $('#b-pack').onclick = () => { if (!busy) { if (talkBox.open) endTalk(true); sound.tap(); pack(); } };
 $('#b-set').onclick = () => { if (!busy) { if (talkBox.open) endTalk(true); settings(); } };
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && talkBox.open && !busy) endTalk(); });
 $('#canvas').addEventListener('pointerdown', () => { if (!$('#hint').hidden) setTimeout(() => { $('#hint').hidden = true; }, 1200); });
 addEventListener('resize', () => { w?.resize(); if (talkBox.open) w?.setInsets({ bottom: $('#talk').offsetHeight }); });
 applyCalm(); home(); loading = load(); loading.catch(() => {}); loading.then(applyCalm, () => {});
-if (Q.has('debug')) window.__app = { get s() { return s; }, get w() { return w; }, go, open };
+if (Q.has('debug')) window.__app = { get s() { return s; }, get w() { return w; }, go, open, play };

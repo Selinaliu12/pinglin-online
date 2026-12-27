@@ -1,12 +1,12 @@
 // 手繪版的街：沒有 WebGL 時用，方法和 js/world.js 一樣，所以對話、泡茶、紙包都共用同一套。?mock=1 也會走這裡
 import { h, img } from '../js/ui.js';
 const PANELS = [
-  { bg: 'street', w: 1.6, pins: [['xiuzhi', '秀枝茶行', 77, 47], ['cook', '巷口小吃', 90, 66], ['temple', '廟埕', 24, 52], ['kid', '小孩', 32.7, 86], ['dog', '狗', 62, 88]] },
+  { bg: 'street', w: 1.6, pins: [['xiuzhi', '秀枝茶行', 77, 47], ['cook', '巷口小吃', 90, 66], ['temple', '廟埕', 24, 52], ['kid', '小孩', 32.7, 86], ['stage', '看戲', 46, 66], ['dog', '狗', 62, 88]] },
   { bg: 'shop', w: 1.6, pins: [['xiuzhi', '秀枝', 56, 58], ['snacks', '櫃台點心', 72, 70], ['cart', '冷泡茶', 27, 56], ['dog', '狗', 77, 88]] },
-  { bg: 'back', w: 1280 / 860, pins: [['cat', '貓', 16, 72], ['granny', '阿嬤', 88, 62], ['go', '去坪林', 63, 38]],
+  { bg: 'back', w: 1280 / 860, pins: [['cat', '貓', 16, 72], ['granny', '阿嬤', 88, 62], ['go', '去坪林', 63, 30], ['river', '往溪邊', 40, 44], ['tea', '往茶園', 66, 50]],
     sp: [['cat', 'left:12%;bottom:4%;height:17%'], ['granny', 'left:81%;bottom:3%;height:30%']] },
 ];
-const BG = { xiuzhi: 'inside', snacks: 'inside', cook: 'noodle', kid: 'temple', granny: 'back', cat: 'back', dog: 'shop', temple: 'temple', cart: 'shop', go: 'back' };
+const BG = { xiuzhi: 'inside', snacks: 'inside', cook: 'noodle', kid: 'temple', granny: 'back', cat: 'back', dog: 'shop', temple: 'temple', cart: 'shop', go: 'back', river: '../play/creek', tea: '../play/hill', stage: '../play/stage' };
 const ITEM = (n) => 'item/' + n.replace('item_', '');
 
 export async function createWorld({ canvas, onProgress = () => {}, onNear = () => {}, onTap = () => {} }) {
