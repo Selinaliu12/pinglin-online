@@ -7,6 +7,8 @@ import * as C from '../data/content.js';
 import { PLAY, PLAYORDER, FUN } from '../data/fun.js';
 import { runPlay, resultPage, funPage, thumb, played as stamps } from './fun.js';
 
+// 紙紋用完整網址：放在子資料夾（GitHub Pages）時，遊戲裡的樣式才找得到
+document.documentElement.style.setProperty('--tex', `url("${new URL('../fallback/ui/paper.webp', import.meta.url)}")`);
 // ---------- 進度：只存在這台裝置，只動自己的 key
 const PRE = 'pinglin-online-', KEY = PRE + 'save', Q = new URLSearchParams(location.search);
 const fresh = () => ({ v: 1, paper: false, tea: null, snack: null, sealed: null, met: {}, seen: {}, sound: true, calm: false, flat: false, trip: 'half', fun: {}, wet: false, dogOn: false });
