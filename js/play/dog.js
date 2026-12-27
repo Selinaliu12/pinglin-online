@@ -40,7 +40,7 @@ export function kit(host, calm) {
 export function hand(k, actor, f) {
   const e = h('div', { class: 'pl-k-hand', html: HAND }); k.el.insertBefore(e, k.bar); const s = { el: e, x: 0, y: 0, down: false, part: null, idle: 0, demo: true, total: 0, off: false }; let id = null, t = 0;
   const put = () => { e.style.transform = `translate(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px) rotate(${s.down ? -6 : 0}deg)`; }, xy = (ev) => { const r = k.el.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
-  k.on(k.el, 'pointerdown', (ev) => { if (s.off || ev.target.closest('button')) return; id = ev.pointerId; try { k.el.setPointerCapture(id); } catch {} s.demo = false; s.down = true; s.idle = 0; [s.x, s.y] = xy(ev); s.part = actor.hit(s.x, s.y); put(); if (s.part) f(s.part, 14, s.x, s.y); });
+  k.on(k.el, 'pointerdown', (ev) => { if (s.off || ev.target.closest('button')) return; id = ev.pointerId; try { k.el.setPointerCapture(id); } catch {} s.demo = false; s.down = true; s.idle = 0; [s.x, s.y] = xy(ev); s.part = actor.hit(s.x, s.y); put(); if (s.part) f(s.part, 48, s.x, s.y); });
   k.on(k.el, 'pointermove', (ev) => { if (s.off || (s.down && ev.pointerId !== id) || (!s.down && ev.pointerType !== 'mouse')) return; const [x, y] = xy(ev), d = Math.hypot(x - s.x, y - s.y); if (s.demo && !s.down) return; s.x = x; s.y = y; put(); if (!s.down) return; s.idle = 0; s.part = actor.hit(x, y); if (s.part) { s.total += d; f(s.part, Math.min(d, 90) * 500 / clamp(Math.min(k.el.clientWidth, k.el.clientHeight), 340, 760), x, y); } });
   const up = (ev) => { if (ev.pointerId === id) { s.down = false; s.part = null; id = null; put(); } }; k.on(k.el, 'pointerup', up); k.on(k.el, 'pointercancel', up);
   k.loop((dt) => { t += dt; if (!s.down) s.idle += dt; if (s.demo) { const [x, y] = actor.at('back'); s.x = x + (k.calm ? 0 : Math.sin(t * 3) * 46); s.y = y; put(); } e.style.opacity = s.off ? 0 : 1; });
@@ -108,9 +108,9 @@ export async function play({ w, host, sound, calm, dogWith, fav }) {
     });
     if (d.onFrame) d.onFrame(() => d.live());
     // 1. 找地方
-    let self = false, gave = false; await k.until(() => { if (hd.idle > (hd.demo ? 14 : 9) && !found) self = true; return self || love > 900 || (!found && t > 50); });
+    let self = false, gave = false; await k.until(() => { if (hd.idle > (hd.demo ? 14 : 9) && !found) self = true; return self || love > 900 || t > 42; });
     if (!self && found) {                                                                 // 第二個地方
-      bark(sound); k.say(HI, MORE); k.tip('還有一個地方，再找找'); fav = all.find((x) => x !== fav); found = false; love = 0; for (const n in acc) acc[n] = 0; tried.delete(fav); sayT = 1.8; const t0 = t; hd.idle = 0; await k.until(() => love > 900 || (!found && (t - t0 > 32 || hd.idle > 10)));
+      bark(sound); k.say(HI, MORE); k.tip('還有一個地方，再找找'); fav = all.find((x) => x !== fav); found = false; love = 0; for (const n in acc) acc[n] = 0; tried.delete(fav); sayT = 1.8; const t0 = t; hd.idle = 0; await k.until(() => love > 900 || t - t0 > 24 || hd.idle > 9);
     }
     if (self) {
       k.tip(''); phase = 3; hd.off = false; k.say('你', '手停在那裡，沒有動。'); d.pose('stand'); d.look({ w: 1.25, h: 1.05, y: .3, a: .12, e: .42, d: calm ? .1 : .8, below: 150 }); await k.wait(1); k.say(HI, '好，我自己來。'); bark(sound);
